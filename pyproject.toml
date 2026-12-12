@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rea"
+version = "1.0.0"
+description = "REA - Reverse Engineer Anything: analyze source code, repos, archives, app packages and websites and explain how they work"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+ai = ["anthropic"]
+
+[project.scripts]
+rea = "rea.cli:main"
+
+[tool.setuptools]
+packages = ["rea"]
+package-dir = {"" = "skills/rea"}

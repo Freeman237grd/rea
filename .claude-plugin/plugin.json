@@ -1,0 +1,7 @@
+{
+  "name": "rea",
+  "version": "1.0.0",
+  "description": "REA: Reverse Engineer Anything. Explain how any codebase, repo, archive, app package or website works, list every feature, and plan a clean-room rebuild.",
+  "author": { "name": "Freeman237grd" },
+  "keywords": ["reverse-engineering", "code-analysis", "architecture", "static-analysis"]
+}
