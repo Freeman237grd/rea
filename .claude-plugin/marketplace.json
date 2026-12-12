@@ -1,6 +1,11 @@
 {
   "name": "rea-marketplace",
-  "owner": { "name": "Freeman237grd" },
+  "owner": {
+    "name": "Freeman237grd"
+  },
+  "metadata": {
+    "description": "REA: Reverse Engineer Anything. Explain how any codebase, repo, archive or website works."
+  },
   "plugins": [
     {
       "name": "rea",
