@@ -13,9 +13,18 @@ It turns a target into a structured report, which you then explain to the user.
 `run_rea.py` sits next to this file. Call it with its absolute path:
 
 ```bash
-python3 <skill-dir>/run_rea.py <target> -o /tmp/rea-report.md
-python3 <skill-dir>/run_rea.py <target> --json > /tmp/rea.json   # machine-readable
+python3 "<skill-dir>/run_rea.py" "<target>" -o /tmp/rea-report.md
+python3 "<skill-dir>/run_rea.py" "<target>" --json -o /tmp/rea.json   # machine-readable
 ```
+
+On Windows, use `python` (or `py -3` if `python` isn't found) instead of `python3`, which is often only a
+Microsoft Store shortcut. In PowerShell, also write to the Windows temp folder, because `/tmp` doesn't exist there:
+
+```powershell
+python "<skill-dir>\run_rea.py" "<target>" -o "$env:TEMP\rea-report.md"
+```
+
+REA prints the full path of the report when it finishes. Read the report at that path.
 
 `<target>` can be:
 - a folder of source code
