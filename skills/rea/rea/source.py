@@ -1,9 +1,12 @@
 """Analyze a source tree: languages, frameworks, dependencies, entry points,
 functions/classes, HTTP routes, env vars, and a module dependency map."""
 import ast
+import bisect
+import io
 import json
 import os
 import re
+import tokenize
 from collections import Counter, defaultdict
 
 from .detect import is_text, text_indicators
@@ -141,6 +144,40 @@ def regex_symbols(lang, text):
     return out
 
 
+# Strings are matched too, so that a "//" or "/*" inside one isn't taken for a comment.
+_STRING = r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"
+_SLASH_COMMENT = r"(?<![:\\])//[^\n]*|(?<!\\)/\*.*?\*/"
+_HASH_COMMENT = r"(?<!\S)\#(?!\[)[^\n]*"
+_HTML_COMMENT = r"<!--.*?-->"
+COMMENT_STYLES = {"Ruby": _HASH_COMMENT, "Shell": _HASH_COMMENT, "PHP": f"{_SLASH_COMMENT}|{_HASH_COMMENT}"}
+COMMENT_STYLES.update(dict.fromkeys(("HTML", "Vue", "Svelte"), f"{_HTML_COMMENT}|{_SLASH_COMMENT}"))
+COMMENT_STYLES.update(dict.fromkeys(("JavaScript", "TypeScript", "Go", "Rust", "Java", "Kotlin", "Swift", "C#", "C",
+                                     "C/C++ header", "C++", "Dart", "SCSS", "Scala"), _SLASH_COMMENT))
+COMMENT_RES = {lang: re.compile(f"{_STRING}|(?P<comment>{rx})", re.S) for lang, rx in COMMENT_STYLES.items()}
+
+
+def non_code_spans(lang, text):
+    """Sorted (start, end) offsets that aren't live code: comments, and for Python string literals too."""
+    if lang != "Python":
+        rx = COMMENT_RES.get(lang)
+        return [m.span() for m in rx.finditer(text) if m.group("comment")] if rx else []
+    line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    skip = {tokenize.COMMENT, tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)}
+    spans = []
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(text.replace("\ufeff", " ", 1)).readline):
+            if t.type in skip:
+                spans.append((line_starts[t.start[0] - 1] + t.start[1], line_starts[t.end[0] - 1] + t.end[1]))
+    except (tokenize.TokenError, SyntaxError):
+        pass  # broken source: keep what was found before the error
+    return spans
+
+
+def in_spans(pos, spans):
+    i = bisect.bisect_right(spans, (pos, float("inf"))) - 1
+    return i >= 0 and spans[i][0] <= pos < spans[i][1]
+
+
 def parse_manifests(root):
     """Read dependency manifests: package.json, requirements, pyproject, go.mod, Cargo.toml, etc."""
     deps, scripts, meta = {}, {}, {}
@@ -255,8 +292,11 @@ def analyze_tree(root):
         if base in {n.lower() for n in ENTRY_NAMES}:
             entry["is_entry_point"] = True
 
+        non_code, file_routes = non_code_spans(lang, text), []
         for rx in ROUTE_PATTERNS:
             for m in rx.finditer(text):
+                if in_spans(m.start(), non_code):
+                    continue  # an example in a comment or string, not a real route
                 if rx is ROUTE_PATTERNS[2]:  # django path("x/", view)
                     method, p = "VIEW " + m.group(2), "/" + m.group(1)
                 else:
@@ -265,8 +305,10 @@ def analyze_tree(root):
                     method = "ANY" if method != "USE" else "MIDDLEWARE"
                 method = method.replace("MAPPING", "")
                 if p.startswith(("/", "*")) or method.startswith("VIEW") or rx is ROUTE_PATTERNS[3]:
-                    routes.append({"method": method, "path": p, "file": rel,
-                                   "line": text.count("\n", 0, m.start()) + 1})
+                    route = {"method": method, "path": p, "file": rel, "line": text.count("\n", 0, m.start()) + 1}
+                    if route not in file_routes:  # "@app.get(" matches two patterns
+                        file_routes.append(route)
+        routes += file_routes
         for rx in ENV_PATTERNS:
             for v in rx.findall(text):
                 envs[v].add(rel)
