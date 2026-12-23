@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 ai = ["anthropic"]
+test = ["pytest"]
 
 [project.scripts]
 rea = "rea.cli:main"
@@ -19,3 +20,7 @@ rea = "rea.cli:main"
 [tool.setuptools]
 packages = ["rea"]
 package-dir = {"" = "skills/rea"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["skills/rea"]
