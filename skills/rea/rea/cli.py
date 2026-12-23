@@ -1,6 +1,6 @@
 """REA command-line interface.
 
-  rea <target>            analyze a folder, file, archive/app package, git URL or website
+  rea <target>            analyze a folder, file, compiled program, archive/app package, git URL or website
   rea <target> -o out.md  write the Markdown report to a file
   rea <target> --json     print the raw analysis as JSON
   rea <target> --explain  add an AI-written explanation + rebuild plan (needs Anthropic credentials)
@@ -56,15 +56,18 @@ def analyze(target, workdir):
         shutil.copy(target, tmp)
         r["contents"] = analyze_tree(tmp)
         r["indicators"] = text_indicators(read_text(target) or "")
+    elif kind.startswith("native-executable"):
+        from .binary import analyze_binary
+        r["binary"] = analyze_binary(target, kind)
     else:
         r["note"] = (f"`{kind}` files are compiled or binary data. REA explains source code, projects, "
-                     "archives, app packages and websites. If you have the project's source, point REA at that instead.")
+                     "archives, app packages, native programs and websites. If you have the project's source, point REA at that instead.")
     return r
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="rea", description="REA: Reverse Engineer Anything. Explain how software works.")
-    ap.add_argument("target", help="folder, file, archive/app package (.zip .jar .apk .whl .tar.gz), git URL, or website URL")
+    ap.add_argument("target", help="folder, file, compiled program (.exe .dll .so .dylib), archive/app package (.zip .jar .apk .whl .tar.gz), git URL, or website URL")
     ap.add_argument("-o", "--output", help="write the Markdown report to this file")
     ap.add_argument("--json", action="store_true", help="output raw JSON instead of Markdown")
     ap.add_argument("--explain", action="store_true", help="add an AI explanation and rebuild plan using Claude")

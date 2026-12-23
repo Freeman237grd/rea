@@ -1,0 +1,4 @@
+# Optional: lets REA read the inside of compiled programs (.exe, .dll, Linux and Mac programs).
+pefile>=2023.2.7
+pyelftools>=0.30
+macholib>=1.16

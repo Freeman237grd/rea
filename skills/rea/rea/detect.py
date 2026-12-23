@@ -23,6 +23,9 @@ def sniff(path):
     for magic, label in MAGIC:
         if head.startswith(magic):
             return zip_kind(path) if label == "zip" else label
+    # Universal Mach-O shares its first bytes with Java classes, whose next number (the version) is 45 or more.
+    if head.startswith(b"\xca\xfe\xba\xbe") and 0 < int.from_bytes(head[4:8], "big") < 45:
+        return "native-executable (Mach-O)"
     if len(head) > 262 and head[257:262] == b"ustar":
         return "tar"
     return "text" if is_text(head) else "data"

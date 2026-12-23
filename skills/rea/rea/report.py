@@ -10,8 +10,53 @@ def _list(items, n=40, fmt=str):
     return "\n".join(out) or "_none found_"
 
 
+def explain_binary(r):
+    """Plain-English summary of a compiled program."""
+    b = r["binary"]
+    info = b.get("version_info", {})
+    name = info.get("ProductName") or info.get("FileDescription") or "This file"
+    arch = ", ".join(b.get("architectures", []))
+    s = [f"**{name}** is a compiled {b.get('file_type', 'program')} in {b['format']} format" + (f" for {arch}." if arch else ".")]
+    if b["built_with"]:
+        s.append(f"Signs of how it was built: {', '.join(b['built_with'])}.")
+    if b["likely_uses"]:
+        s.append(f"Judging by the system libraries it loads, it uses: {', '.join(b['likely_uses'])}.")
+    s.append("REA read the file without running it. This shows what the program is made of, not its source code.")
+    return "\n\n".join(s)
+
+
+def render_binary(b):
+    facts = [("Format", b["format"]), ("Type", b.get("file_type")), ("Processor", ", ".join(b.get("architectures", []))),
+             ("Interface", b.get("interface")), ("Built with", ", ".join(b["built_with"]))]
+    if "signature_present" in b:
+        facts.append(("Digital signature", "present (not checked)" if b["signature_present"] else "none"))
+    if "debug_info" in b:
+        facts.append(("Debug information", "included" if b["debug_info"] else "none"))
+    md = ["## Program details", "", _list(f"{k}: {v}" for k, v in facts if v), ""]
+    if b.get("warning"):
+        md += ["## Note", "", b["warning"], ""]
+    if b["details_read"]:
+        def library(i):
+            names = ", ".join(f"`{f}`" for f in i["functions"][:25]) + (" …" if len(i["functions"]) > 25 else "")
+            title = f"`{i['library']}`" if i["library"] else "Functions used from these libraries"
+            return title + (f": {names}" if names else "")
+        md += ["## Version details", "", _list(f"{k}: {v}" for k, v in b.get("version_info", {}).items()), "",
+               "## Libraries and functions it uses", "", _list(b["imports"], 80, library), "",
+               "## Functions it offers to other programs", "", _list((f"`{e}`" for e in b["exports"]), 60), "",
+               "## Sections", "", _list(b["sections"], 40, lambda x: f"`{x['name']}` ({x['size']:,} B)"), ""]
+    md += ["## URLs found inside", "", _list(b.get("urls", []), 40), "",
+           "## API paths found inside", "", _list((f"`{p}`" for p in b.get("api_paths", [])), 40), "",
+           f"## Readable text ({b['string_count']:,} found, first {min(150, b['string_count'])} shown)", ""]
+    if b["text_scan_truncated"]:
+        md += ["_The file is large, so only its first 64 MB was searched for text and build tools._", ""]
+    md += ["```", *b["strings"][:150], "```", ""]
+    return "\n".join(md)
+
+
 def explain_how_it_works(r):
     """Heuristic plain-English summary (no AI needed)."""
+    if r.get("binary"):
+        return explain_binary(r)
     k = r.get("kind")
     s = []
     if k == "website":
@@ -72,6 +117,8 @@ def render(r, ai_text=None):
                "## External services / domains", "", _list(r["external_domains"]), ""]
         return "\n".join(md)
 
+    if r.get("binary"):
+        return "\n".join(md) + "\n" + render_binary(r["binary"])
     if r.get("package"):
         md += ["## Package details", "", "```json", json.dumps(r["package"], indent=2, default=str)[:6000], "```", ""]
     if r.get("archive_listing"):
