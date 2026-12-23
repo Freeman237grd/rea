@@ -91,8 +91,11 @@ def main(argv=None):
     if a.output:
         with open(a.output, "w", encoding="utf-8") as f:
             f.write(out)
-        print(f"rea: report written to {a.output}", file=sys.stderr)
+        print(f"rea: report written to {os.path.abspath(a.output)}", file=sys.stderr)
     else:
+        # Piped output on Windows defaults to a legacy code page (cp1252), which can't encode the report.
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         print(out)
 
 

@@ -90,6 +90,11 @@ def walk(root):
             yield os.path.join(dirpath, fn)
 
 
+def rel_path(path, root):
+    """Path relative to root, always with forward slashes so reports match on Windows and Linux."""
+    return os.path.relpath(path, root).replace(os.sep, "/")
+
+
 def read_text(path):
     try:
         if os.path.getsize(path) > MAX_FILE:
@@ -98,7 +103,10 @@ def read_text(path):
             raw = f.read()
     except OSError:
         return None
-    return raw.decode("utf-8", "replace") if is_text(raw[:4096]) else None
+    if not is_text(raw[:4096]):
+        return None
+    # Windows editors and git often add a BOM and CRLF line endings, which break the parsers below.
+    return raw.decode("utf-8-sig", "replace").replace("\r\n", "\n")
 
 
 def first_line(s):
@@ -148,7 +156,7 @@ def parse_manifests(root):
         deps.setdefault(eco, set()).update(n for n in names if n)
 
     for path in walk(root):
-        name, rel = os.path.basename(path), os.path.relpath(path, root)
+        name, rel = os.path.basename(path), rel_path(path, root)
         if name not in {"package.json", "requirements.txt", "pyproject.toml", "go.mod", "Cargo.toml",
                         "Gemfile", "composer.json", "pom.xml", "build.gradle", "build.gradle.kts",
                         "Pipfile", "Dockerfile", "docker-compose.yml", "docker-compose.yaml"}:
@@ -222,7 +230,7 @@ def analyze_tree(root):
 
     for path in walk(root):
         total_files += 1
-        rel = os.path.relpath(path, root)
+        rel = rel_path(path, root)
         base = os.path.basename(path).lower()
         ext = os.path.splitext(path)[1].lower()
         if re.search(r"(^|/)(tests?|__tests__|spec)(/|$)|(_test|\.test|\.spec)\.\w+$|^test_", rel):

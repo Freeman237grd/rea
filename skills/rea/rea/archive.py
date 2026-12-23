@@ -5,6 +5,8 @@ import re
 import tarfile
 import zipfile
 
+from .source import rel_path
+
 MAX_TOTAL = 500 * 1024 * 1024
 MAX_MEMBERS = 50000
 
@@ -73,9 +75,9 @@ def package_info(kind, root):
         if os.path.exists(mf):
             with open(mf, encoding="utf-8", errors="replace") as f:
                 info["manifest"] = dict(re.findall(r"^([\w-]+):\s*(.+)$", f.read(), re.M))
-        classes = [os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs if f.endswith(".class")]
+        classes = [rel_path(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs if f.endswith(".class")]
         info["class_count"] = len(classes)
-        info["packages"] = sorted({os.path.dirname(c).replace(os.sep, ".") for c in classes})[:100]
+        info["packages"] = sorted({os.path.dirname(c).replace("/", ".") for c in classes})[:100]
     elif kind == "wheel":
         for d in os.listdir(root):
             if d.endswith(".dist-info"):
@@ -90,16 +92,16 @@ def package_info(kind, root):
                     with open(ep, encoding="utf-8") as f:
                         info["entry_points"] = f.read()
     elif kind == "apk":
-        names = [os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs]
+        names = [rel_path(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs]
         info["dex_files"] = [n for n in names if n.endswith(".dex")]
-        info["native_libs"] = sorted({n.split(os.sep)[1] for n in names if n.startswith("lib" + os.sep) and n.count(os.sep) >= 2})
-        info["assets"] = [n for n in names if n.startswith("assets" + os.sep)][:100]
+        info["native_libs"] = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
+        info["assets"] = [n for n in names if n.startswith("assets/")][:100]
         info["note"] = ("The manifest and code are compiled (binary XML / DEX). For a full decompile, "
                         "install jadx or apktool and run REA on their output folder.")
         if any("flutter" in n for n in names):
             info["framework"] = "Flutter"
         elif any(n.endswith("index.android.bundle") for n in names):
             info["framework"] = "React Native"
-        elif any("www" + os.sep + "index.html" in n for n in names):
+        elif any("www/index.html" in n for n in names):
             info["framework"] = "Cordova / Capacitor (web app inside)"
     return info
